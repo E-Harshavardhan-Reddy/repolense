@@ -1,44 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import {
-  Activity,
-  AlertCircle,
-  ArrowDownRight,
-  ArrowRight,
-  Braces,
-  Boxes,
-  Check,
-  CircleHelp,
-  Clock3,
-  Code2,
-  Database,
-  ExternalLink,
-  FileCode2,
-  GitBranch,
-  GitFork,
-  Layers3,
-  LoaderCircle,
-  Network,
-  Package,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Terminal,
-  Waypoints,
-  Zap,
-} from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import './App.css'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 const ArchitectureGraph = lazy(() => import('./ArchitectureGraph.jsx'))
 
 const TABS = [
-  { id: 'overview', label: 'Overview', icon: Activity },
-  { id: 'architecture', label: 'Architecture', icon: Network },
-  { id: 'dependencies', label: 'Dependencies', icon: Package },
-  { id: 'python', label: 'Python files', icon: FileCode2 },
-  { id: 'database', label: 'Database', icon: Database },
+  { id: 'overview', label: 'Overview' },
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'dependencies', label: 'Dependencies' },
+  { id: 'python', label: 'Python files' },
+  { id: 'database', label: 'Database' },
 ]
 
 const LANGUAGE_COLORS = {
@@ -136,21 +108,19 @@ function confidenceLabel(confidence) {
   return `${confidence[0].toUpperCase()}${confidence.slice(1)} confidence`
 }
 
-function EmptyState({ icon: Icon = CircleHelp, title, children }) {
+function EmptyState({ title, children }) {
   return (
     <div className="empty-state">
-      <span className="empty-state-icon"><Icon size={20} /></span>
       <strong>{title}</strong>
       {children && <p>{children}</p>}
     </div>
   )
 }
 
-function SectionHeading({ eyebrow, title, action }) {
+function SectionHeading({ title, action }) {
   return (
     <div className="section-heading">
       <div>
-        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <h2>{title}</h2>
       </div>
       {action}
@@ -158,16 +128,22 @@ function SectionHeading({ eyebrow, title, action }) {
   )
 }
 
-function StatCard({ icon: Icon, label, value, detail, tone = 'violet' }) {
+function StatCard({ label, value, detail }) {
   return (
-    <article className="stat-card">
-      <span className={`stat-icon stat-icon-${tone}`}><Icon size={17} /></span>
-      <div className="stat-copy">
-        <span className="stat-label">{label}</span>
-        <strong>{value}</strong>
-        {detail && <span className="stat-detail">{detail}</span>}
-      </div>
-    </article>
+    <div className="stat">
+      <dt>{label}</dt>
+      <dd><strong>{value}</strong>{detail && <span>{detail}</span>}</dd>
+    </div>
+  )
+}
+
+function PathText({ path }) {
+  const i = path.lastIndexOf('/')
+  return (
+    <span className="path" title={path}>
+      {i >= 0 && <span className="path-dir">{path.slice(0, i + 1)}</span>}
+      <span className="path-file">{path.slice(i + 1)}</span>
+    </span>
   )
 }
 
@@ -183,45 +159,27 @@ function ConfidenceBadge({ confidence }) {
 
 function WelcomePanel() {
   return (
-    <section className="welcome-panel">
-      <div className="welcome-orbit orbit-one" />
-      <div className="welcome-orbit orbit-two" />
-      <div className="welcome-content">
-        <span className="welcome-icon"><Waypoints size={24} /></span>
-        <span className="eyebrow">YOUR REPOSITORY, DECODED</span>
-        <h2>Start with any public<br />Python repository.</h2>
-        <p>
-          Get a clear map of its structure, dependencies, entry points and
-          database evidence — all from a single URL.
-        </p>
-        <div className="welcome-features">
-          <span><Check size={14} /> Static analysis</span>
-          <span><Check size={14} /> No data stored</span>
-          <span><Check size={14} /> No GitHub login</span>
-        </div>
-        <div className="welcome-flow">
-          <span><GitBranch size={16} /> Repository</span>
-          <ArrowRight size={16} />
-          <span><Sparkles size={16} /> Insights</span>
-        </div>
-      </div>
+    <section className="intro">
+      <h2>What the report contains</h2>
+      <ul>
+        <li>Python modules and the imports between them</li>
+        <li>Entry-point candidates, with the evidence for each</li>
+        <li>Declared dependencies, grouped by file and environment</li>
+        <li>Functions, classes, routes and imports for every parsed file</li>
+        <li>Database libraries and config keys, with values redacted</li>
+      </ul>
+      <p className="muted-note">Analysis is static. Nothing is stored and no GitHub login is needed.</p>
     </section>
   )
 }
 
 function LoadingPanel({ repoName }) {
   return (
-    <section className="loading-panel" aria-live="polite">
-      <span className="loading-icon"><LoaderCircle size={25} /></span>
+    <section className="status-block" role="status">
+      <LoaderCircle className="spin" size={16} aria-hidden="true" />
       <div>
-        <span className="eyebrow">ANALYSIS IN PROGRESS</span>
-        <h2>Mapping {repoName || 'repository'}…</h2>
-        <p>Fetching source, resolving imports and reviewing project metadata.</p>
-      </div>
-      <div className="loading-steps">
-        <span><i /> Reading repository tree</span>
-        <span><i /> Analyzing Python source</span>
-        <span><i /> Building architecture map</span>
+        <strong>Analyzing {repoName || 'repository'}…</strong>
+        <p>Reading the repository tree, parsing Python files and resolving imports. Large repositories take longer.</p>
       </div>
     </section>
   )
@@ -230,7 +188,6 @@ function LoadingPanel({ repoName }) {
 function ErrorPanel({ error, onRetry }) {
   return (
     <section className="error-panel" role="alert">
-      <span className="error-icon"><AlertCircle size={21} /></span>
       <div className="error-copy">
         <strong>{error.title}</strong>
         <p>{error.message}</p>
@@ -250,7 +207,7 @@ function LanguageCard({ languages }) {
 
   return (
     <article className="surface-card language-card">
-      <SectionHeading eyebrow="CODE COMPOSITION" title="Languages" />
+      <SectionHeading title="Languages" />
       {entries.length ? (
         <>
           <div className="language-bar" aria-label="Language distribution">
@@ -281,7 +238,7 @@ function LanguageCard({ languages }) {
           )}
         </>
       ) : (
-        <EmptyState icon={Code2} title="No language data available">
+        <EmptyState title="No language data available">
           GitHub did not return language statistics for this repository.
         </EmptyState>
       )}
@@ -293,7 +250,7 @@ function EntryPointList({ entryPoints, compact = false }) {
   const visible = compact ? entryPoints.slice(0, 4) : entryPoints
   if (!entryPoints.length) {
     return (
-      <EmptyState icon={Terminal} title="No entry points detected">
+      <EmptyState title="No entry points detected">
         Static filename and main-guard heuristics did not identify a likely start file.
       </EmptyState>
     )
@@ -303,7 +260,6 @@ function EntryPointList({ entryPoints, compact = false }) {
     <div className="entry-list">
       {visible.map((entry) => (
         <div className="entry-row" key={entry.path}>
-          <span className="entry-file-icon"><FileCode2 size={16} /></span>
           <div className="entry-copy">
             <code>{entry.path}</code>
             <span>{entry.evidence?.join(' · ') || 'Candidate entry point'}</span>
@@ -326,16 +282,15 @@ function OverviewTab({ analysis, stats }) {
 
   return (
     <div className="tab-content">
-      <div className="stats-grid">
-        <StatCard icon={FileCode2} label="Python files" value={formatNumber(analysis.files_analyzed)} detail="successfully parsed" />
-        <StatCard icon={Network} label="Internal connections" value={formatNumber(architecture.summary?.internal_import_relationships)} detail="import relationships" tone="blue" />
-        <StatCard icon={Braces} label="Functions" value={formatNumber(stats.functions)} detail={`${formatNumber(stats.classes)} classes`} tone="amber" />
-        <StatCard icon={Package} label="Dependencies" value={formatNumber(stats.dependencies)} detail="across all groups" tone="green" />
-      </div>
+      <dl className="stats">
+        <StatCard label="Python files" value={formatNumber(analysis.files_analyzed)} detail="successfully parsed" />
+        <StatCard label="Internal connections" value={formatNumber(architecture.summary?.internal_import_relationships)} detail="import relationships" />
+        <StatCard label="Functions" value={formatNumber(stats.functions)} detail={`${formatNumber(stats.classes)} classes`} />
+        <StatCard label="Dependencies" value={formatNumber(stats.dependencies)} detail="across all groups" />
+      </dl>
 
       {analysis.analysis_completeness?.is_partial && (
-        <div className="partial-banner">
-          <ShieldAlert size={18} />
+        <div className="partial-banner" role="status">
           <div>
             <strong>Partial analysis</strong>
             <p>{analysis.analysis_completeness.reasons?.join(' ') || 'Some repository files could not be analyzed.'}</p>
@@ -347,7 +302,6 @@ function OverviewTab({ analysis, stats }) {
         <LanguageCard languages={analysis.languages} />
         <article className="surface-card entry-card">
           <SectionHeading
-            eyebrow="LIKELY STARTING FILES"
             title="Entry points"
             action={<span className="count-badge">{architecture.entry_points?.length || 0}</span>}
           />
@@ -359,7 +313,7 @@ function OverviewTab({ analysis, stats }) {
         <div><span>Files in tree</span><strong>{formatNumber(summary.files_discovered)}</strong></div>
         <div><span>Python discovered</span><strong>{formatNumber(summary.python_files_discovered)}</strong></div>
         <div><span>Configurations</span><strong>{formatNumber(summary.important_files_discovered)}</strong></div>
-        <div><span>Default branch</span><strong className="branch-value"><GitBranch size={14} />{analysis.repository?.default_branch || '—'}</strong></div>
+        <div><span>Default branch</span><strong className="branch-value">{analysis.repository?.default_branch || '—'}</strong></div>
       </div>
     </div>
   )
@@ -370,24 +324,13 @@ function ArchitectureTab({ architecture, pythonAnalysis }) {
 
   return (
     <div className="tab-content">
-      <div className="architecture-top">
-        <div className="architecture-intro">
-          <span className="icon-tile blue"><Network size={20} /></span>
-          <div>
-            <span className="eyebrow">STATIC IMPORT GRAPH</span>
-            <h2>How modules connect</h2>
-            <p>Only unambiguous imports that resolve to files inside this repository are shown.</p>
-          </div>
-        </div>
-        <div className="architecture-number">
-          <strong>{formatNumber(edges.length)}</strong>
-          <span>relationships</span>
-        </div>
+      <div className="section-lede">
+        <h2>How modules connect</h2>
+        <p>Only unambiguous imports that resolve to files inside this repository are shown. {formatNumber(edges.length)} relationships found.</p>
       </div>
 
       <article className="surface-card">
         <SectionHeading
-          eyebrow="CANDIDATE STARTING FILES"
           title="Entry points"
           action={<span className="count-badge">{architecture.entry_points?.length || 0}</span>}
         />
@@ -403,24 +346,29 @@ function ArchitectureTab({ architecture, pythonAnalysis }) {
 
       <article className="surface-card import-card">
         <SectionHeading
-          eyebrow="INTERNAL MODULE LINKS"
           title="Import relationships"
           action={<span className="count-badge">{edges.length}</span>}
         />
         {edges.length ? (
-          <div className="relationship-list">
-            {edges.map((edge, index) => (
-              <div className="relationship-row" key={`${edge.source}-${edge.line}-${index}`}>
-                <code className="path-code">{edge.source}</code>
-                <span className="relationship-arrow"><ArrowRight size={15} /></span>
-                <code className="path-code">{edge.target}</code>
-                <span className="relationship-import">import {edge.import}</span>
-                <span className="line-number">L{edge.line}</span>
-              </div>
-            ))}
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Importing file</th><th>Imported file</th><th>Statement</th><th className="num">Line</th></tr>
+              </thead>
+              <tbody>
+                {edges.map((edge, index) => (
+                  <tr key={`${edge.source}-${edge.line}-${index}`}>
+                    <td><PathText path={edge.source} /></td>
+                    <td><PathText path={edge.target} /></td>
+                    <td><code>import {edge.import}</code></td>
+                    <td className="num">{edge.line}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
-          <EmptyState icon={Network} title="No internal imports found">
+          <EmptyState title="No internal imports found">
             External packages and ambiguous module matches are intentionally excluded.
           </EmptyState>
         )}
@@ -462,27 +410,21 @@ function DependenciesTab({ dependencyAnalysis }) {
 
   return (
     <div className="tab-content">
-      <div className="dependency-heading">
-        <div>
-          <span className="eyebrow">DECLARED PROJECT PACKAGES</span>
-          <h2>Dependency inventory</h2>
-          <p>Declarations stay separate by source and environment group.</p>
-        </div>
-        <div className="dependency-total"><strong>{formatNumber(rows.length)}</strong><span>declarations</span></div>
+      <div className="section-lede">
+        <h2>Dependency inventory</h2>
+        <p>{formatNumber(rows.length)} declarations, kept separate by source file and environment group.</p>
       </div>
 
       {errors.length > 0 && (
-        <div className="notice-banner">
-          <AlertCircle size={17} />
+        <div className="notice-banner" role="status">
           <span>{errors.length} dependency file{errors.length === 1 ? '' : 's'} could not be parsed.</span>
         </div>
       )}
 
       <article className="surface-card dependency-table-card">
         <div className="table-toolbar">
-          <div className="table-title"><Package size={17} /><strong>Packages</strong><span>{filteredRows.length}</span></div>
+          <div className="table-title"><strong>Packages</strong><span>{filteredRows.length}</span></div>
           <label className="search-field">
-            <Search size={15} />
             <input
               aria-label="Search dependencies"
               onChange={(event) => setQuery(event.target.value)}
@@ -510,7 +452,7 @@ function DependenciesTab({ dependencyAnalysis }) {
             </table>
           </div>
         ) : (
-          <EmptyState icon={Package} title={query ? 'No matching packages' : 'No dependencies found'}>
+          <EmptyState title={query ? 'No matching packages' : 'No dependencies found'}>
             {query ? 'Try another package name or source path.' : 'No supported dependency declarations were found in the repository.'}
           </EmptyState>
         )}
@@ -518,10 +460,9 @@ function DependenciesTab({ dependencyAnalysis }) {
 
       {errors.length > 0 && (
         <article className="surface-card parse-errors">
-          <SectionHeading eyebrow="PARSER NOTES" title="Configuration issues" />
+          <SectionHeading title="Configuration issues" />
           {errors.map((error, index) => (
             <div className="issue-row" key={`${error.path}-${index}`}>
-              <AlertCircle size={15} />
               <code>{error.path}</code>
               <span>{error.error}</span>
             </div>
@@ -532,10 +473,10 @@ function DependenciesTab({ dependencyAnalysis }) {
   )
 }
 
-function FileAnalysisCard({ title, icon: Icon, children }) {
+function FileAnalysisCard({ title, children }) {
   return (
     <section className="file-analysis-card">
-      <h3><Icon size={16} />{title}</h3>
+      <h3>{title}</h3>
       {children}
     </section>
   )
@@ -553,11 +494,10 @@ function PythonTab({ pythonAnalysis }) {
     <div className="tab-content python-layout">
       <aside className="surface-card file-browser">
         <div className="file-browser-heading">
-          <div><span className="eyebrow">SOURCE INVENTORY</span><h2>Python files</h2></div>
+          <div><h2>Python files</h2></div>
           <span className="count-badge">{paths.length}</span>
         </div>
         <label className="search-field file-search">
-          <Search size={15} />
           <input
             aria-label="Search Python files"
             onChange={(event) => setQuery(event.target.value)}
@@ -568,13 +508,13 @@ function PythonTab({ pythonAnalysis }) {
         <div className="file-list">
           {filteredPaths.map((path) => (
             <button
+              aria-current={path === activePath ? 'true' : undefined}
               className={`file-list-item ${path === activePath ? 'selected' : ''}`}
               key={path}
               onClick={() => setSelectedPath(path)}
               type="button"
             >
-              <FileCode2 size={15} />
-              <span>{path}</span>
+              <PathText path={path} />
             </button>
           ))}
           {!filteredPaths.length && <span className="file-empty">No files match.</span>}
@@ -586,21 +526,20 @@ function PythonTab({ pythonAnalysis }) {
           <>
             <div className="file-detail-heading">
               <div>
-                <span className="eyebrow">FILE ANALYSIS</span>
-                <h2><FileCode2 size={18} />{activePath}</h2>
+                <h2><PathText path={activePath} /></h2>
               </div>
-              {file.success ? <span className="parsed-pill"><Check size={13} /> Parsed</span> : <span className="failed-pill">Syntax issue</span>}
+              {file.success ? <span className="parsed-pill">Parsed</span> : <span className="failed-pill">Syntax issue</span>}
             </div>
             {file.success ? (
               <>
                 <div className="file-metrics">
-                  <span><Braces size={15} />{file.summary?.total_functions || 0} functions</span>
-                  <span><Boxes size={15} />{file.summary?.total_classes || 0} classes</span>
-                  <span><Network size={15} />{file.summary?.total_imports || 0} imports</span>
-                  <span><Zap size={15} />{file.summary?.total_api_routes || 0} routes</span>
+                  <span>{file.summary?.total_functions || 0} functions</span>
+                  <span>{file.summary?.total_classes || 0} classes</span>
+                  <span>{file.summary?.total_imports || 0} imports</span>
+                  <span>{file.summary?.total_api_routes || 0} routes</span>
                 </div>
                 <div className="file-analysis-grid">
-                  <FileAnalysisCard title="Functions" icon={Braces}>
+                  <FileAnalysisCard title="Functions">
                     {file.functions?.length ? file.functions.map((fn, index) => (
                       <div className="symbol-row" key={`${fn.name}-${fn.line}-${index}`}>
                         <div><code>{fn.name}({fn.arguments?.join(', ') || ''})</code>{fn.class_name && <span className="symbol-owner">{fn.class_name}</span>}</div>
@@ -608,7 +547,7 @@ function PythonTab({ pythonAnalysis }) {
                       </div>
                     )) : <p className="small-empty">No functions detected.</p>}
                   </FileAnalysisCard>
-                  <FileAnalysisCard title="Classes" icon={Boxes}>
+                  <FileAnalysisCard title="Classes">
                     {file.classes?.length ? file.classes.map((cls, index) => (
                       <div className="symbol-row" key={`${cls.name}-${cls.line}-${index}`}>
                         <div><code>{cls.name}</code><span className="symbol-owner">{cls.methods?.length || 0} methods</span></div>
@@ -616,7 +555,7 @@ function PythonTab({ pythonAnalysis }) {
                       </div>
                     )) : <p className="small-empty">No classes detected.</p>}
                   </FileAnalysisCard>
-                  <FileAnalysisCard title="API routes" icon={Waypoints}>
+                  <FileAnalysisCard title="API routes">
                     {file.api_routes?.length ? file.api_routes.map((route, index) => (
                       <div className="symbol-row" key={`${route.method}-${route.path}-${index}`}>
                         <div><span className={`method-pill method-${route.method.toLowerCase()}`}>{route.method}</span><code>{route.path}</code></div>
@@ -624,7 +563,7 @@ function PythonTab({ pythonAnalysis }) {
                       </div>
                     )) : <p className="small-empty">No API routes detected.</p>}
                   </FileAnalysisCard>
-                  <FileAnalysisCard title="Imports" icon={Network}>
+                  <FileAnalysisCard title="Imports">
                     {file.imports?.length ? file.imports.map((item, index) => (
                       <div className="symbol-row" key={`${item.module}-${item.line}-${index}`}>
                         <code>{item.type === 'from_import' ? `from ${item.module} import ${item.name}` : `import ${item.module}`}</code>
@@ -635,15 +574,14 @@ function PythonTab({ pythonAnalysis }) {
                 </div>
               </>
             ) : (
-              <div className="syntax-warning">
-                <AlertCircle size={17} />
+              <div className="syntax-warning" role="alert">
                 <div><strong>Could not parse this file</strong><p>{file.error}</p></div>
                 {file.error_line && <span className="line-number">L{file.error_line}</span>}
               </div>
             )}
           </>
         ) : (
-          <EmptyState icon={FileCode2} title={paths.length ? 'No matching files' : 'No Python files analyzed'}>
+          <EmptyState title={paths.length ? 'No matching files' : 'No Python files analyzed'}>
             {paths.length ? 'Change your search to see source files.' : 'The repository did not contain Python source files in the analysis set.'}
           </EmptyState>
         )}
@@ -652,11 +590,10 @@ function PythonTab({ pythonAnalysis }) {
   )
 }
 
-function EvidenceGroup({ title, icon: Icon, records, emptyText }) {
+function EvidenceGroup({ title, records, emptyText }) {
   return (
     <article className="surface-card evidence-card">
       <SectionHeading
-        eyebrow="STATIC EVIDENCE"
         title={title}
         action={<span className="count-badge">{records.length}</span>}
       />
@@ -664,7 +601,6 @@ function EvidenceGroup({ title, icon: Icon, records, emptyText }) {
         <div className="evidence-list">
           {records.map((record, index) => (
             <div className="evidence-row" key={`${record.name}-${index}`}>
-              <span className="evidence-icon"><Icon size={16} /></span>
               <div className="evidence-copy">
                 <strong>{record.name}</strong>
                 <span>{record.evidence?.map((evidence) => evidence.source_path).filter(Boolean).join(', ') || 'Source evidence'}</span>
@@ -674,7 +610,7 @@ function EvidenceGroup({ title, icon: Icon, records, emptyText }) {
           ))}
         </div>
       ) : (
-        <EmptyState icon={Icon} title={emptyText} />
+        <EmptyState title={emptyText} />
       )}
     </article>
   )
@@ -689,26 +625,21 @@ function DatabaseTab({ database }) {
 
   return (
     <div className="tab-content">
-      <div className="database-status">
-        <div className="database-status-icon"><Database size={22} /></div>
-        <div className="database-status-copy">
-          <span className="eyebrow">DATABASE SIGNALS</span>
-          <h2>{technologies.length ? `${technologies.length} database ${technologies.length === 1 ? 'technology' : 'technologies'} identified` : 'No database technology identified'}</h2>
-          <p>Static repository evidence only. A successful runtime connection is never inferred.</p>
-        </div>
-        <span className="not-verified"><ShieldAlert size={14} />Connection not verified</span>
+      <div className="section-lede">
+        <h2>{technologies.length ? `${technologies.length} database ${technologies.length === 1 ? 'technology' : 'technologies'} identified` : 'No database technology identified'}</h2>
+        <p>Static repository evidence only. A successful runtime connection is never inferred.</p>
+        <p className="not-verified">Connection not verified</p>
       </div>
 
       <div className="database-grid">
-        <EvidenceGroup title="Database technologies" icon={Database} records={technologies} emptyText="No engine evidence found" />
-        <EvidenceGroup title="ORMs & libraries" icon={Layers3} records={libraries} emptyText="No ORM evidence found" />
-        <EvidenceGroup title="Drivers" icon={Package} records={drivers} emptyText="No driver evidence found" />
-        <EvidenceGroup title="Migration tools" icon={GitBranch} records={migrations} emptyText="No migration tooling found" />
+        <EvidenceGroup title="Database technologies" records={technologies} emptyText="No engine evidence found" />
+        <EvidenceGroup title="ORMs & libraries" records={libraries} emptyText="No ORM evidence found" />
+        <EvidenceGroup title="Drivers" records={drivers} emptyText="No driver evidence found" />
+        <EvidenceGroup title="Migration tools" records={migrations} emptyText="No migration tooling found" />
       </div>
 
       <article className="surface-card config-evidence-card">
         <SectionHeading
-          eyebrow="VALUES NEVER EXPOSED"
           title="Configuration signals"
           action={<span className="count-badge">{configurations.length}</span>}
         />
@@ -716,7 +647,7 @@ function DatabaseTab({ database }) {
           <div className="configuration-list">
             {configurations.map((item, index) => (
               <div className="configuration-row" key={`${item.path}-${item.line}-${index}`}>
-                <span className="config-redacted"><ShieldCheck size={15} />Redacted</span>
+                <span className="config-redacted">Redacted</span>
                 <div><strong>{item.database || 'Database setting'}</strong><code>{item.key}</code></div>
                 <code className="source-path">{item.path}{item.line ? `:${item.line}` : ''}</code>
                 <ConfidenceBadge confidence={item.confidence} />
@@ -724,14 +655,13 @@ function DatabaseTab({ database }) {
             ))}
           </div>
         ) : (
-          <EmptyState icon={ShieldCheck} title="No database configuration signals">
+          <EmptyState title="No database configuration signals">
             Connection strings and secret values are not displayed here.
           </EmptyState>
         )}
       </article>
 
       <div className="privacy-note">
-        <ShieldCheck size={16} />
         <span>Configuration values are redacted. Static analysis cannot verify credentials or live connectivity.</span>
       </div>
     </div>
@@ -744,32 +674,25 @@ function Results({ analysis, activeTab, setActiveTab, stats }) {
   return (
     <section className="results-section">
       <div className="repo-heading">
-        <div className="repo-avatar"><GitBranch size={23} /></div>
         <div className="repo-title-block">
-          <div className="repo-breadcrumb">
-            <span>ANALYSIS REPORT</span>
-            <span className="breadcrumb-dot">/</span>
-            <span>{repository.default_branch || 'default branch'}</span>
-          </div>
           <h2>{repository.full_name || repository.name || 'Repository'}</h2>
           <p>{repository.description || 'No repository description provided.'}</p>
         </div>
         {repository.url && (
           <a className="repo-external-link" href={repository.url} target="_blank" rel="noreferrer">
-            View on GitHub <ExternalLink size={14} />
+            View on GitHub<span className="visually-hidden"> (opens in a new tab)</span>
           </a>
         )}
       </div>
 
-      <div className="repo-meta">
-        <span><Star size={15} />{formatNumber(repository.stars)} stars</span>
-        <span><GitFork size={15} />{formatNumber(repository.forks)} forks</span>
-        {repository.license && <span><ShieldCheck size={15} />{repository.license}</span>}
-        <span className="meta-analysis"><Clock3 size={14} />On-demand analysis</span>
-      </div>
+      <dl className="repo-meta">
+        <div><dt>Stars</dt><dd>{formatNumber(repository.stars)}</dd></div>
+        <div><dt>Forks</dt><dd>{formatNumber(repository.forks)}</dd></div>
+        {repository.license && <div><dt>License</dt><dd>{repository.license}</dd></div>}
+      </dl>
 
       <nav className="results-tabs" aria-label="Analysis sections" role="tablist">
-        {TABS.map(({ id, label, icon: Icon }) => (
+        {TABS.map(({ id, label }) => (
           <button
             aria-selected={activeTab === id}
             className={`results-tab ${activeTab === id ? 'active' : ''}`}
@@ -779,7 +702,7 @@ function Results({ analysis, activeTab, setActiveTab, stats }) {
             role="tab"
             type="button"
           >
-            <Icon size={16} />{label}
+            {label}
           </button>
         ))}
       </nav>
@@ -882,7 +805,7 @@ function App() {
       setApiError({
         title: 'Could not reach the analysis service',
         message: error instanceof TypeError
-          ? 'Check that FastAPI is running on http://localhost:8000, then try again.'
+          ? 'Check that the API service is available and its CORS settings allow this website, then try again.'
           : 'An unexpected network error occurred. Please try again.',
       })
     } finally {
@@ -900,32 +823,20 @@ function App() {
     <div className="app-shell">
       <header className="topbar">
         <a aria-label="Repolense home" className="brand" href="/">
-          <span className="brand-mark"><Waypoints size={19} /></span>
-          <span>Repolense</span>
+          <img alt="Repolense" src="/repo-lens-logo.png" />
         </a>
-        <div className="topbar-right">
-          <span className={`topbar-status status-${apiStatus}`}>
-            <i />
-            {apiStatus === 'online' ? 'API connected' : apiStatus === 'checking' ? 'Checking API' : 'API offline'}
-          </span>
-          <a className="github-link" href="https://github.com" target="_blank" rel="noreferrer" aria-label="GitHub">
-            <GitBranch size={19} />
-          </a>
-        </div>
+        <span className={`topbar-status status-${apiStatus}`} role="status">
+          <i aria-hidden="true" />
+          {apiStatus === 'online' ? 'API connected' : apiStatus === 'checking' ? 'Checking API' : 'API offline'}
+        </span>
       </header>
 
       <main>
-        <section className="hero-section">
-          <div className="hero-copy">
-            <span className="hero-kicker"><Sparkles size={14} /> CODEBASE INTELLIGENCE, SIMPLIFIED</span>
-            <h1>See the shape of<br /><span>your code.</span></h1>
-            <p>Turn a GitHub repository into a clear, navigable map of its architecture, dependencies and Python internals.</p>
-          </div>
-
+        <section className="query">
+          <h1>Analyze a Python repository</h1>
           <form className={`analyze-form ${inputError ? 'has-error' : ''}`} onSubmit={runAnalysis} noValidate>
-            <label htmlFor="repository-url">PUBLIC GITHUB REPOSITORY</label>
+            <label htmlFor="repository-url">Public GitHub repository URL</label>
             <div className="input-row">
-              <span className="input-github"><GitBranch size={19} /></span>
               <input
                 autoComplete="url"
                 aria-describedby={inputError ? 'url-error' : 'url-hint'}
@@ -941,31 +852,23 @@ function App() {
                 value={repoUrl}
               />
               <button className="analyze-button" disabled={isLoading} type="submit">
-                {isLoading ? <LoaderCircle className="button-spinner" size={17} /> : <Sparkles size={16} />}
-                {isLoading ? 'Analyzing' : 'Analyze repo'}
-                {!isLoading && <ArrowRight size={15} />}
+                {isLoading ? 'Analyzing…' : 'Analyze'}
               </button>
             </div>
             {inputError ? (
-              <span className="input-error" id="url-error"><AlertCircle size={14} />{inputError}</span>
+              <span className="input-error" id="url-error" role="alert">{inputError}</span>
             ) : (
-              <div className="form-foot" id="url-hint">
-                <span><ShieldCheck size={13} /> Public repositories only</span>
-                <span>No login · No history stored</span>
-              </div>
+              <span className="form-foot" id="url-hint">Public repositories only. Nothing is stored.</span>
             )}
           </form>
-
           <div className="examples">
-            <span>Try an example</span>
+            <span>Examples:</span>
             {EXAMPLE_REPOS.map((example) => (
               <button key={example.url} onClick={() => chooseExample(example.url)} type="button">
-                {example.label}<ArrowDownRight size={12} />
+                {example.label}
               </button>
             ))}
           </div>
-          <div className="hero-decoration decoration-a" />
-          <div className="hero-decoration decoration-b" />
         </section>
 
         {apiError && <ErrorPanel error={apiError} onRetry={runAnalysis} />}
@@ -982,11 +885,7 @@ function App() {
         ) : null}
       </main>
 
-      <footer className="footer">
-        <span><span className="footer-mark">◈</span> Repolense</span>
-        <span>Static analysis, not runtime verification.</span>
-        <span>Built for curious developers <span className="footer-heart">✦</span></span>
-      </footer>
+      <footer className="footer">Static analysis, not runtime verification.</footer>
     </div>
   )
 }
