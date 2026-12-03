@@ -31,7 +31,6 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-The backend is available at `http://localhost:8000`. Its health endpoint is `http://localhost:8000/api/health`.
 
 **Frontend**
 
@@ -83,6 +82,3 @@ Create two Vercel projects from this GitHub repository:
 
 Set variables in the Vercel project settings for Production and redeploy after changing them. Do not add credentials to the frontend project.
 
-## Repository hygiene
-
-The root `.gitignore` was intentionally removed. Do not commit `.env` files, virtual environments, `node_modules`, build output, or credentials. Configure local Git excludes before staging local files.
