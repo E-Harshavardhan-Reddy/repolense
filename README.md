@@ -1,29 +1,66 @@
-# Repolense
+# 🔍 Repolense
 
-Repolense analyzes public GitHub repositories and presents repository metadata, Python source analysis, dependencies, database signals, and an interactive module-import graph.
+### Explore Code. Understand Architecture.
 
-Analysis is static: it does not execute repository code, verify live database connections, or save analysis history. Database configuration values are redacted.
+**Repolense** is a GitHub repository analysis tool that helps developers understand the internal structure of Python projects. It analyzes public GitHub repositories and transforms source-code information into an interactive architecture visualization.
 
-## Features
+🌐 **Live Application:** [https://repolense-webs.vercel.app/](https://repolense-webs.vercel.app/)
 
-- Repository metadata and language statistics
-- Python functions, classes, imports, and API route extraction
-- Architecture graph with entry-point candidates and internal imports
-- Dependency declarations grouped by source and environment
-- Database libraries, drivers, migration tools, and redacted configuration signals
-- Clear error states for invalid URLs and failed analysis requests
+---
 
-## Stack
+## ✨ Key Features
 
-- Frontend: React, Vite, and React Flow
-- Backend: FastAPI and Python
-- Repository data: GitHub API
+- **Repository Overview** – View repository metadata and programming language statistics.
+- **Python Code Analysis** – Extract functions, classes, imports, and API routes from Python source files.
+- **Architecture Visualization** – Explore an interactive module-import graph showing entry-point candidates and internal import relationships.
+- **Dependency Analysis** – Identify project dependencies and organize them by source and environment.
+- **Database Detection** – Identify database libraries, drivers, migration tools, and configuration signals.
+- **Configuration Security** – Redact sensitive database configuration values in analysis results.
+- **Error Handling** – Handle invalid repository URLs, unsupported repositories, and failed analysis requests with clear error messages.
 
-## Run locally
+## 🖥️ Application Preview
 
-Use separate PowerShell terminals from the project root.
+Visit the live application to explore its interface and analyze a public GitHub repository.
 
-**Backend**
+**Live Demo:** [Open Repolense](https://repolense-webs.vercel.app/)
+
+## 🛠️ Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| React | Frontend development |
+| Vite | Frontend build tool |
+| React Flow | Interactive architecture visualization |
+| Python | Backend development |
+| FastAPI | REST API development |
+| GitHub API | Repository data retrieval |
+
+## ⚙️ How It Works
+
+1. Enter a public GitHub repository URL.
+2. Repolense validates the repository URL.
+3. The backend retrieves repository information and Python source files.
+4. Static analysis extracts code structure, dependencies, database signals, and module relationships.
+5. The frontend presents the analysis results through structured views and an interactive architecture graph.
+
+## 🚀 Run Locally
+
+### Prerequisites
+
+- Python 3.10+
+- Node.js and npm
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/repolense.git
+cd repolense
+```
+
+### 2. Start the Backend
+
+Open a terminal from the project root:
 
 ```powershell
 cd backend
@@ -31,8 +68,13 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
+Backend URL: `http://localhost:8000`
 
-**Frontend**
+API documentation: `http://localhost:8000/docs`
+
+### 3. Start the Frontend
+
+Open another terminal from the project root:
 
 ```powershell
 cd frontend
@@ -40,16 +82,30 @@ npm ci
 npm run dev
 ```
 
-Open the Vite URL, normally `http://localhost:5173`. During local development, Vite proxies `/api` requests to the backend on port 8000.
+Frontend URL: `http://localhost:5173`
 
-`GITHUB_TOKEN` is optional and can improve GitHub API rate limits. Keep it on the backend; never put it in a `VITE_*` variable.
+During local development, Vite proxies `/api` requests to the backend on port 8000.
 
-## API
+## 🔑 Environment Configuration
 
-- `GET /api/health` — backend health check
-- `POST /api/repositories/analyze/code` — analyze a repository
+A GitHub personal access token is optional. It can improve GitHub API rate limits.
 
-Example request:
+Configure it in the backend environment:
+
+```env
+GITHUB_TOKEN=your_github_token
+```
+
+Keep credentials on the backend. Never expose GitHub tokens through frontend environment variables such as `VITE_*`.
+
+## 📡 API Reference
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Backend health check |
+| POST | `/api/repositories/analyze/code` | Analyze a GitHub repository |
+
+### Example Request
 
 ```json
 {
@@ -57,28 +113,68 @@ Example request:
 }
 ```
 
-## Tests and frontend build
+## 🧪 Testing
 
-From `backend`, install the test runner and run the backend suite:
+### Backend
 
-```powershell
+From the backend directory:
+
+```bash
 python -m pip install pytest
 python -m pytest -q
 ```
 
-From `frontend`, run lint and build:
+### Frontend
 
-```powershell
+From the frontend directory:
+
+```bash
 npm run lint
 npm run build
 ```
 
-## Deploy on Vercel
+## ☁️ Deployment
 
-Create two Vercel projects from this GitHub repository:
+Repolense is deployed using **Vercel**, with separate frontend and backend projects.
 
-1. **Frontend:** Root Directory `frontend`, Vite preset. Set `VITE_API_BASE_URL` to the backend's HTTPS origin.
-2. **Backend:** Root Directory `backend`, FastAPI preset. Set `CORS_ORIGINS` to the frontend's exact HTTPS origin. Optionally set `GITHUB_TOKEN` in this backend project.
+### Frontend Configuration
 
-Set variables in the Vercel project settings for Production and redeploy after changing them. Do not add credentials to the frontend project.
+- Root Directory: `frontend`
+- Framework: Vite
+- Environment Variable: `VITE_API_BASE_URL`
 
+### Backend Configuration
+
+- Root Directory: `backend`
+- Framework: FastAPI
+- Environment Variables:
+  - `CORS_ORIGINS`
+  - `GITHUB_TOKEN` (optional)
+
+Configure the frontend API URL with the backend HTTPS origin and configure backend CORS with the exact frontend origin.
+
+## ⚠️ Limitations
+
+- Supports public GitHub repositories.
+- Performs static analysis without executing repository code.
+- Database detection identifies code and configuration signals; it does not verify live database connections.
+- Sensitive database configuration values are redacted.
+- Analysis history is not persisted.
+
+## 🎯 Project Objective
+
+Understanding an unfamiliar codebase can be time-consuming, especially when a project contains multiple modules, dependencies, and interconnected components.
+
+Repolense aims to simplify this process by automatically extracting meaningful structural information and presenting it in an interactive and developer-friendly interface.
+
+## 👨‍💻 Author
+
+**Harshavardhan Reddy**
+
+GitHub: [YOUR_GITHUB_PROFILE](https://github.com/E-Harshavardhan-Reddy)
+
+---
+
+<p align="center">
+  <b>Repolense — Explore Code. Understand Architecture.</b>
+</p>
