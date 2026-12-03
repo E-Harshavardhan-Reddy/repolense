@@ -22,7 +22,7 @@ npm run dev
 
 Open the Vite URL (normally `http://localhost:5173`). In development, Vite proxies `/api` requests to `http://127.0.0.1:8000`.
 
-For local backend settings, copy the repository-root `.env.example` to `.env`. To use a different backend origin, set `VITE_API_BASE_URL` in `frontend/.env`. Keep GitHub credentials on the backend; never put tokens in `VITE_*` variables.
+For local backend settings, provide `GITHUB_TOKEN` and `CORS_ORIGINS` as environment variables or in an untracked repository-root `.env` file. Do not commit `.env`. To use a different backend origin, set `VITE_API_BASE_URL` in `frontend/.env`. Keep GitHub credentials on the backend; never put tokens in `VITE_*` variables.
 
 ## Deploy on Vercel
 
