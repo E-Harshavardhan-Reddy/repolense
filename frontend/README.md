@@ -40,4 +40,4 @@ npm run lint
 npm run build
 ```
 
-The dashboard submits `POST /api/repositories/analyze/code` and displays repository metadata, languages, architecture, dependencies, per-file Python analysis, and database evidence. The Architecture tab includes an interactive Python module graph with directed import edges, highlighted entry-point candidates, zoom and fit controls, clickable module details, and the original relationship list. Database results are static evidence only; live connectivity is not verified.
+The dashboard submits `POST /api/repositories/analyze/code` and displays repository metadata, a multi-language source-file inventory, supported dependency manifests, per-file Python analysis, and database evidence. The Architecture tab shows a language-aware interactive module graph with internal import/path relationships and likely entry-point candidates for recognized programming languages. Detailed AST analysis remains Python-specific. The graph includes directed edges, highlighted entry points, zoom and fit controls, clickable module details, and the relationship list. Database results are static evidence only; live connectivity is not verified.

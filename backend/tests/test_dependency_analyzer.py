@@ -207,6 +207,101 @@ class DependencyAnalyzerTests(unittest.TestCase):
         self.assertEqual(result["optional"]["docs"][0]["name"], "sphinx")
         self.assertEqual(result["files_processed"], 2)
 
+    def test_common_non_python_manifests_are_supported(self):
+        result = analyze_dependencies({
+            "package.json": json.dumps({
+                "dependencies": {"react": "^18.0.0"},
+                "devDependencies": {"vite": "^5.0.0"},
+                "optionalDependencies": {"fsevents": "^2.3.0"},
+            }),
+            "Cargo.toml": (
+                '[dependencies]\nserde = "1.0"\n'
+                '[dev-dependencies]\ntempfile = "3.0"\n'
+            ),
+            "go.mod": (
+                "module example.com/app\n"
+                "require (\n"
+                "\tgithub.com/example/core v1.2.3\n"
+                ")\n"
+            ),
+            "composer.json": json.dumps({
+                "require": {"monolog/monolog": "^3.0"},
+                "require-dev": {"phpunit/phpunit": "^10.0"},
+            }),
+            "Gemfile": (
+                "gem 'rails', '~> 7.0'\n"
+                "group :development, :test do\n"
+                "  gem 'rspec', '~> 3.0'\n"
+                "end\n"
+            ),
+            "build.gradle": (
+                "dependencies {\n"
+                "  implementation 'org.example:core:1.2.0'\n"
+                "  testImplementation(\"org.example:testlib:3.0\")\n"
+                "}\n"
+            ),
+            "pom.xml": (
+                "<project><dependencies>"
+                "<dependency><groupId>org.example</groupId>"
+                "<artifactId>app</artifactId><version>1.0</version>"
+                "</dependency>"
+                "<dependency><groupId>org.test</groupId>"
+                "<artifactId>test-lib</artifactId><scope>test</scope>"
+                "</dependency>"
+                "</dependencies></project>"
+            ),
+            "src/App.csproj": (
+                "<Project><ItemGroup>"
+                '<PackageReference Include="Newtonsoft.Json" '
+                'Version="13.0.1" />'
+                '<PackageReference Include="Test.Package" '
+                'Version="2.0" PrivateAssets="all" />'
+                "</ItemGroup></Project>"
+            ),
+            "pubspec.yaml": (
+                "dependencies:\n"
+                "  http: ^1.2.0\n"
+                "  flutter:\n"
+                "    sdk: flutter\n"
+                "dev_dependencies:\n"
+                "  build_runner: ^2.4.0\n"
+            ),
+        })
+
+        self.assertEqual(result["files_processed"], 9)
+        self.assertEqual(
+            {item["name"] for item in result["runtime"]},
+            {
+                "react",
+                "serde",
+                "github.com/example/core",
+                "monolog/monolog",
+                "rails",
+                "org.example:core",
+                "org.example:app",
+                "Newtonsoft.Json",
+                "Test.Package",
+                "http",
+                "flutter",
+            },
+        )
+        self.assertEqual(
+            {item["name"] for item in result["development"]},
+            {
+                "vite",
+                "tempfile",
+                "phpunit/phpunit",
+                "rspec",
+                "org.example:testlib",
+                "org.test:test-lib",
+                "build_runner",
+            },
+        )
+        self.assertEqual(
+            result["optional"]["optional"][0]["name"],
+            "fsevents",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

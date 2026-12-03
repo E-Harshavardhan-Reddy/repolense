@@ -4,6 +4,7 @@ import json
 import re
 import shlex
 import tomllib
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -341,6 +342,282 @@ def parse_pipfile_lock(content):
     }
 
 
+def _manifest_dependency(name, value):
+    source_type = "version"
+    source_reference = value
+    version = value
+    if isinstance(value, dict):
+        version = value.get("version")
+        source_type = next(
+            (
+                source
+                for source in ("git", "path", "url")
+                if source in value
+            ),
+            "version" if version is not None else "unspecified",
+        )
+        source_reference = value.get(source_type)
+
+    return {
+        "name": name,
+        "normalized_name": normalize_dependency(name),
+        "version_specifier": version if isinstance(version, str) else None,
+        "source_type": source_type,
+        "source_reference": source_reference,
+        "declaration": f"{name} = {json.dumps(value, sort_keys=True)}",
+    }
+
+
+def _manifest_group(data, key):
+    values = data.get(key, {})
+    if not isinstance(values, dict):
+        return []
+    return [
+        _manifest_dependency(name, value)
+        for name, value in values.items()
+        if isinstance(name, str)
+    ]
+
+
+def parse_package_json(content):
+    data = json.loads(content)
+    optional = {}
+    peer = _manifest_group(data, "peerDependencies")
+    if peer:
+        optional["peer"] = peer
+    return {
+        "runtime": _manifest_group(data, "dependencies"),
+        "development": _manifest_group(data, "devDependencies"),
+        "optional": {
+            **({"optional": _manifest_group(data, "optionalDependencies")}
+               if data.get("optionalDependencies") else {}),
+            **optional,
+        },
+    }
+
+
+def parse_cargo_toml(content):
+    data = tomllib.loads(content)
+    return {
+        "runtime": _manifest_group(data, "dependencies"),
+        "development": (
+            _manifest_group(data, "dev-dependencies")
+            + _manifest_group(data, "build-dependencies")
+        ),
+        "optional": {},
+    }
+
+
+def parse_go_mod(content):
+    dependencies = []
+    in_require_block = False
+    for line in content.splitlines():
+        declaration = line.split("//", 1)[0].strip()
+        if not declaration:
+            continue
+        if declaration.startswith("require ("):
+            in_require_block = True
+            continue
+        if in_require_block and declaration == ")":
+            in_require_block = False
+            continue
+        if declaration.startswith("require "):
+            declaration = declaration[len("require "):].strip()
+        elif not in_require_block:
+            continue
+
+        match = re.match(r"^(\S+)\s+(\S+)", declaration)
+        if not match:
+            continue
+        name, version = match.groups()
+        dependency = _manifest_dependency(name, version)
+        dependency["declaration"] = declaration
+        dependencies.append(dependency)
+    return {
+        "runtime": dependencies,
+        "development": [],
+        "optional": {},
+    }
+
+
+def parse_composer_json(content):
+    data = json.loads(content)
+    return {
+        "runtime": _manifest_group(data, "require"),
+        "development": _manifest_group(data, "require-dev"),
+        "optional": {},
+    }
+
+
+def parse_gemfile(content):
+    runtime = []
+    development = []
+    in_development_group = False
+    for line in content.splitlines():
+        if re.match(
+            r"^\s*group\s+:(?:development|test|testing|dev)\b",
+            line,
+        ):
+            in_development_group = True
+            continue
+        if in_development_group and re.match(r"^\s*end\b", line):
+            in_development_group = False
+            continue
+        match = re.match(
+            r"""^\s*gem\s+['"]([^'"]+)['"](?:\s*,\s*['"]([^'"]+)['"])?""",
+            line,
+        )
+        if not match:
+            continue
+        name, version = match.groups()
+        dependency = _manifest_dependency(name, version or "*")
+        dependency["declaration"] = line.strip()
+        (development if in_development_group else runtime).append(dependency)
+    return {
+        "runtime": runtime,
+        "development": development,
+        "optional": {},
+    }
+
+
+def parse_gradle(content):
+    runtime = []
+    development = []
+    configurations = {
+        "api",
+        "implementation",
+        "compileonly",
+        "runtimeonly",
+        "annotationprocessor",
+        "kapt",
+    }
+    development_configurations = {
+        "testimplementation",
+        "testruntimeonly",
+        "testcompileonly",
+        "testannotationprocessor",
+    }
+    pattern = re.compile(
+        r"""^[ \t]*([A-Za-z]+)[ \t]*(?:\([ \t]*)?['"]([^'"]+)['"][ \t]*\)?""",
+        re.MULTILINE,
+    )
+    for match in pattern.finditer(content):
+        configuration, coordinate = match.groups()
+        configuration = configuration.lower()
+        if configuration not in configurations | development_configurations:
+            continue
+        parts = coordinate.split(":")
+        if len(parts) < 2:
+            continue
+        name = ":".join(parts[:2])
+        version = parts[2] if len(parts) > 2 else None
+        dependency = _manifest_dependency(name, version)
+        dependency["declaration"] = match.group(0).strip()
+        target = (
+            development
+            if configuration in development_configurations
+            else runtime
+        )
+        target.append(dependency)
+    return {
+        "runtime": runtime,
+        "development": development,
+        "optional": {},
+    }
+
+
+def _xml_local_name(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_pom_xml(content):
+    root = ET.fromstring(content)
+    runtime = []
+    development = []
+    for element in root.iter():
+        if _xml_local_name(element.tag) != "dependency":
+            continue
+        values = {
+            _xml_local_name(child.tag): (child.text or "").strip()
+            for child in element
+        }
+        name = ":".join(
+            value for value in (values.get("groupId"), values.get("artifactId"))
+            if value
+        )
+        if not name:
+            continue
+        dependency = _manifest_dependency(name, values.get("version"))
+        dependency["declaration"] = name
+        (development if values.get("scope") == "test" else runtime).append(
+            dependency
+        )
+    return {
+        "runtime": runtime,
+        "development": development,
+        "optional": {},
+    }
+
+
+def parse_csproj(content):
+    root = ET.fromstring(content)
+    runtime = []
+    for element in root.iter():
+        if _xml_local_name(element.tag) != "PackageReference":
+            continue
+        name = element.attrib.get("Include") or element.attrib.get("Update")
+        version = element.attrib.get("Version")
+        for child in element:
+            if _xml_local_name(child.tag) == "Version":
+                version = child.text
+        if not name:
+            continue
+        dependency = _manifest_dependency(name, version)
+        dependency["declaration"] = name
+        runtime.append(dependency)
+    return {
+        "runtime": runtime,
+        "development": [],
+        "optional": {},
+    }
+
+
+def parse_pubspec_yaml(content):
+    runtime = []
+    development = []
+    active_group = None
+    package_pattern = re.compile(
+        r"^[ \t]{2}([A-Za-z0-9_-]+):(?:[ \t]*(.*))?$"
+    )
+    for line in content.splitlines():
+        section = re.match(r"^([A-Za-z_]+):\s*(?:#.*)?$", line)
+        if section:
+            group = section.group(1)
+            active_group = (
+                "runtime" if group == "dependencies"
+                else "development" if group == "dev_dependencies"
+                else None
+            )
+            continue
+        if active_group is None:
+            continue
+        match = package_pattern.match(line)
+        if not match:
+            continue
+        name, version = match.groups()
+        version = (version or "*").split("#", 1)[0].strip().strip("'\"")
+        dependency = _manifest_dependency(name, version or "*")
+        dependency["declaration"] = line.strip()
+        (runtime if active_group == "runtime" else development).append(
+            dependency
+        )
+    return {
+        "runtime": runtime,
+        "development": development,
+        "optional": {},
+    }
+
+
 def _is_requirements_file(path):
     lowered_path = path.lower()
     filename = lowered_path.rsplit("/", 1)[-1]
@@ -549,6 +826,17 @@ def _parse_requirements_file(
             results[category].append(dependency)
 
 
+def _append_manifest_results(results, parsed, path):
+    for category in ("runtime", "development", "locked"):
+        dependencies = parsed.get(category, [])
+        _add_source_path(dependencies, path)
+        results[category].extend(dependencies)
+
+    for group, dependencies in parsed.get("optional", {}).items():
+        _add_source_path(dependencies, path)
+        results["optional"].setdefault(group, []).extend(dependencies)
+
+
 def analyze_dependencies(config_files):
     """Analyze dependency declarations independently for each config file."""
     results = {
@@ -642,12 +930,76 @@ def analyze_dependencies(config_files):
                 _add_source_path(dependencies, path)
                 results["locked"].extend(dependencies)
 
+            elif filename == "package.json":
+                _append_manifest_results(
+                    results,
+                    parse_package_json(content),
+                    path,
+                )
+
+            elif filename == "cargo.toml":
+                _append_manifest_results(
+                    results,
+                    parse_cargo_toml(content),
+                    path,
+                )
+
+            elif filename == "go.mod":
+                _append_manifest_results(
+                    results,
+                    parse_go_mod(content),
+                    path,
+                )
+
+            elif filename == "composer.json":
+                _append_manifest_results(
+                    results,
+                    parse_composer_json(content),
+                    path,
+                )
+
+            elif filename == "gemfile":
+                _append_manifest_results(
+                    results,
+                    parse_gemfile(content),
+                    path,
+                )
+
+            elif filename in {"build.gradle", "build.gradle.kts"}:
+                _append_manifest_results(
+                    results,
+                    parse_gradle(content),
+                    path,
+                )
+
+            elif filename == "pom.xml":
+                _append_manifest_results(
+                    results,
+                    parse_pom_xml(content),
+                    path,
+                )
+
+            elif filename == "pubspec.yaml":
+                _append_manifest_results(
+                    results,
+                    parse_pubspec_yaml(content),
+                    path,
+                )
+
+            elif filename.endswith((".csproj", ".fsproj", ".vbproj")):
+                _append_manifest_results(
+                    results,
+                    parse_csproj(content),
+                    path,
+                )
+
             else:
                 continue
 
             processed_paths.add(path)
         except (
             configparser.Error,
+            ET.ParseError,
             KeyError,
             TypeError,
             ValueError,

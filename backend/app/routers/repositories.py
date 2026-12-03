@@ -1,3 +1,5 @@
+from pathlib import PurePosixPath
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, HttpUrl
 
@@ -9,9 +11,14 @@ from app.services.github_service import (
     analyze_repository,
     fetch_config_files,
     fetch_python_source_files,
+    fetch_source_files,
     parse_github_url,
 )
-from app.services.architecture_analyzer import analyze_python_architecture
+from app.services.language_analyzer import (
+    analyze_source_inventory,
+    language_for_path,
+)
+from app.services.architecture_analyzer import analyze_repository_architecture
 from app.services.database_analyzer import (
     analyze_database_architecture,
     redact_config_file_contents,
@@ -78,6 +85,9 @@ def analyze_github_repository(request: RepositoryRequest):
                 for file_info in result[key]
                 if file_info["path"] in selected_paths
             ]
+        public_result["source_analysis"] = analyze_source_inventory(
+            result.get("repository_files", [])
+        )
 
         return {
             "success": True,
@@ -111,6 +121,9 @@ def analyze_repository_code(request: RepositoryRequest):
 
         # Step 2: Extract repository owner and name
         owner, repo = parse_github_url(repo_url)
+        source_analysis = analyze_source_inventory(
+            repository_data.get("repository_files", [])
+        )
 
         # Step 3: Fetch dependency configuration file contents
         config_files, config_fetch_errors = fetch_config_files(
@@ -143,13 +156,53 @@ def analyze_repository_code(request: RepositoryRequest):
             analysis = analyze_python_code(source_code)
             analyzed_files[path] = analysis
 
-        architecture = analyze_python_architecture(source_files)
+        architecture_file_infos = [
+            file_info
+            for file_info in repository_data.get("repository_files", [])
+            if language_for_path(file_info["path"])
+            and language_for_path(file_info["path"])
+            not in {"Python", "YAML"}
+        ]
+        architecture_file_infos.sort(
+            key=lambda file_info: (
+                PurePosixPath(file_info["path"]).stem.lower()
+                not in {
+                    "app",
+                    "cli",
+                    "index",
+                    "main",
+                    "program",
+                    "run",
+                    "server",
+                    "start",
+                },
+                file_info["path"],
+            )
+        )
+        architecture_source_files, architecture_fetch_errors, architecture_fetch_summary = (
+            fetch_source_files(
+                owner,
+                repo,
+                architecture_file_infos,
+                source_label="Source",
+            )
+        )
+        architecture_sources = {
+            **source_files,
+            **architecture_source_files,
+            **config_files,
+        }
+        architecture = analyze_repository_architecture(architecture_sources)
         partial_reasons = list(
             repository_data["file_summary"]["partial_reasons"]
         )
         if source_fetch_summary["is_partial"]:
             partial_reasons.append(
                 "Some Python source files were skipped or a source limit was reached."
+            )
+        if architecture_fetch_summary["is_partial"]:
+            partial_reasons.append(
+                "Some non-Python source files were skipped or a source limit was reached."
             )
         if config_fetch_errors:
             partial_reasons.append(
@@ -163,6 +216,11 @@ def analyze_repository_code(request: RepositoryRequest):
             partial_reasons.append(
                 "Some Python source files could not be parsed."
             )
+        if source_analysis["summary"]["is_truncated"]:
+            partial_reasons.append(
+                "The source-file inventory was limited to the first "
+                "1,000 files."
+            )
 
         # Step 6: Return combined results
         return {
@@ -170,6 +228,7 @@ def analyze_repository_code(request: RepositoryRequest):
             "repository": repository_data["repository"],
             "file_summary": repository_data["file_summary"],
             "languages": repository_data["languages"],
+            "source_analysis": source_analysis,
             "python_analysis": analyzed_files,
             "files_analyzed": len(analyzed_files),
             "architecture": architecture,
@@ -179,6 +238,8 @@ def analyze_repository_code(request: RepositoryRequest):
             "database_analysis": database_analysis,
             "source_fetch_errors": source_fetch_errors,
             "source_fetch_summary": source_fetch_summary,
+            "architecture_fetch_errors": architecture_fetch_errors,
+            "architecture_fetch_summary": architecture_fetch_summary,
             "analysis_completeness": {
                 "is_partial": bool(partial_reasons),
                 "reasons": partial_reasons,

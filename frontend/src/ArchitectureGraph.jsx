@@ -12,7 +12,7 @@ import '@xyflow/react/dist/style.css'
 
 const EMPTY_ARRAY = []
 const MODULE_NODE_WIDTH = 250
-const MODULE_NODE_HEIGHT = 76
+const MODULE_NODE_HEIGHT = 88
 
 function ModuleNode({ data }) {
   return (
@@ -21,6 +21,7 @@ function ModuleNode({ data }) {
       <span className="module-node-copy">
         <strong title={data.name}>{data.name}</strong>
         <small title={data.path}>{data.path}</small>
+        <small>{data.language}</small>
       </span>
       {data.isEntryPoint && <span className="module-node-badge">Entry</span>}
       <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -30,15 +31,26 @@ function ModuleNode({ data }) {
 
 const moduleNodeTypes = { module: ModuleNode }
 
-function buildArchitectureGraph(pythonFiles, entryPoints, imports) {
-  const modulePaths = new Set(pythonFiles.filter((path) => typeof path === 'string'))
+function buildArchitectureGraph(files, entryPoints, imports) {
+  const moduleLanguages = new Map(
+    files
+      .filter((file) => typeof file.path === 'string')
+      .map((file) => [file.path, file.language || 'Unknown']),
+  )
   entryPoints.forEach(({ path }) => {
-    if (typeof path === 'string') modulePaths.add(path)
+    if (typeof path === 'string' && !moduleLanguages.has(path)) {
+      moduleLanguages.set(path, 'Unknown')
+    }
   })
   imports.forEach(({ source, target }) => {
-    if (typeof source === 'string') modulePaths.add(source)
-    if (typeof target === 'string') modulePaths.add(target)
+    if (typeof source === 'string' && !moduleLanguages.has(source)) {
+      moduleLanguages.set(source, 'Unknown')
+    }
+    if (typeof target === 'string' && !moduleLanguages.has(target)) {
+      moduleLanguages.set(target, 'Unknown')
+    }
   })
+  const modulePaths = new Set(moduleLanguages.keys())
 
   const layout = new dagre.graphlib.Graph({ multigraph: true })
   layout.setDefaultEdgeLabel(() => ({}))
@@ -52,13 +64,18 @@ function buildArchitectureGraph(pythonFiles, entryPoints, imports) {
 
   const entryPointPaths = new Set(entryPoints.map(({ path }) => path))
   const nodes = [...modulePaths].sort().map((path) => {
-    const name = path.split('/').pop().replace(/\.py$/, '')
+    const name = path.split('/').pop().replace(/\.[^.]+$/, '')
     layout.setNode(path, { width: MODULE_NODE_WIDTH, height: MODULE_NODE_HEIGHT })
     return {
       id: path,
       type: 'module',
       position: { x: 0, y: 0 },
-      data: { name, path, isEntryPoint: entryPointPaths.has(path) },
+      data: {
+        name,
+        path,
+        language: moduleLanguages.get(path),
+        isEntryPoint: entryPointPaths.has(path),
+      },
     }
   })
 
@@ -102,7 +119,7 @@ function ModuleRelationshipGroup({ title, relationships, relatedPath }) {
           {relationships.map((edge, index) => (
             <li key={`${edge.source}-${edge.target}-${edge.line}-${index}`}>
               <code title={relatedPath(edge)}>{relatedPath(edge)}</code>
-              <small>import {edge.import} · L{edge.line}</small>
+              <small>{edge.language || 'Python'} · {edge.import} · L{edge.line}</small>
             </li>
           ))}
         </ul>
@@ -113,16 +130,13 @@ function ModuleRelationshipGroup({ title, relationships, relatedPath }) {
   )
 }
 
-export default function ArchitectureGraph({ architecture, pythonAnalysis }) {
+export default function ArchitectureGraph({ architecture }) {
   const edges = architecture.internal_imports || EMPTY_ARRAY
   const entryPoints = architecture.entry_points || EMPTY_ARRAY
-  const pythonFiles = useMemo(
-    () => Object.keys(pythonAnalysis || {}),
-    [pythonAnalysis],
-  )
+  const files = architecture.files || EMPTY_ARRAY
   const graph = useMemo(
-    () => buildArchitectureGraph(pythonFiles, entryPoints, edges),
-    [pythonFiles, entryPoints, edges],
+    () => buildArchitectureGraph(files, entryPoints, edges),
+    [files, entryPoints, edges],
   )
   const [selection, setSelection] = useState(null)
   const selectedPath = selection?.architecture === architecture ? selection.path : ''
@@ -135,9 +149,9 @@ export default function ArchitectureGraph({ architecture, pythonAnalysis }) {
       <article className="surface-card architecture-visual-card">
         <div className="architecture-graph-heading">
           <div>
-            <h3>Python modules</h3>
+            <h3>Repository modules</h3>
           </div>
-          <span className="graph-module-count">{graph.nodes.length} modules</span>
+          <span className="graph-module-count">{graph.nodes.length} files</span>
         </div>
         {graph.nodes.length ? (
           <div className="architecture-flow">
@@ -160,8 +174,8 @@ export default function ArchitectureGraph({ architecture, pythonAnalysis }) {
           </div>
         ) : (
           <div className="architecture-flow-empty">
-            <strong>No Python modules found</strong>
-            <p>This repository has no analyzed Python source files to display.</p>
+            <strong>No architecture source files found</strong>
+            <p>No recognized source files were fetched for architecture analysis.</p>
           </div>
         )}
       </article>
@@ -177,12 +191,12 @@ export default function ArchitectureGraph({ architecture, pythonAnalysis }) {
               <span className="module-entry-label">Entry-point candidate</span>
             )}
             <ModuleRelationshipGroup
-              title="Imports"
+              title="References"
               relationships={outgoingEdges}
               relatedPath={(edge) => edge.target}
             />
             <ModuleRelationshipGroup
-              title="Imported by"
+              title="Referenced by"
               relationships={incomingEdges}
               relatedPath={(edge) => edge.source}
             />

@@ -2,7 +2,7 @@
 
 ### Explore Code. Understand Architecture.
 
-**Repolense** is a GitHub repository analysis tool that helps developers understand the internal structure of Python projects. It analyzes public GitHub repositories and transforms source-code information into an interactive architecture visualization.
+Repolense analyzes public GitHub repositories and presents repository metadata, a multi-language source inventory, supported dependency manifests, database signals, and a language-aware module graph. Python also gets detailed AST analysis.
 
 🌐 **Live Application:** [https://repolense-webs.vercel.app/](https://repolense-webs.vercel.app/)
 
@@ -10,13 +10,15 @@
 
 ## ✨ Key Features
 
-- **Repository Overview** – View repository metadata and programming language statistics.
+- **Repository Overview** – View repository metadata, language statistics, and source files across recognized programming languages.
 - **Python Code Analysis** – Extract functions, classes, imports, and API routes from Python source files.
-- **Architecture Visualization** – Explore an interactive module-import graph showing entry-point candidates and internal import relationships.
-- **Dependency Analysis** – Identify project dependencies and organize them by source and environment.
+- **Architecture Visualization** – Explore a language-aware module graph with likely entry points and internal import relationships.
+- **Dependency Analysis** – Identify declarations in supported Python, JavaScript/TypeScript, Go, Rust, Java, PHP, Ruby, Dart, and .NET manifests.
 - **Database Detection** – Identify database libraries, drivers, migration tools, and configuration signals.
 - **Configuration Security** – Redact sensitive database configuration values in analysis results.
 - **Error Handling** – Handle invalid repository URLs, unsupported repositories, and failed analysis requests with clear error messages.
+
+Analysis is static: it does not execute repository code or verify live database connections. The source inventory recognizes common extensions; non-Python module relationships use import/path heuristics, so dynamic imports and ambiguous matches may be omitted. Dependency results are declarations from supported manifests, not a complete lockfile or transitive dependency resolution.
 
 ## 🖥️ Application Preview
 
@@ -39,7 +41,7 @@ Visit the live application to explore its interface and analyze a public GitHub 
 
 1. Enter a public GitHub repository URL.
 2. Repolense validates the repository URL.
-3. The backend retrieves repository information and Python source files.
+3. The backend retrieves repository information and source files for recognized languages.
 4. Static analysis extracts code structure, dependencies, database signals, and module relationships.
 5. The frontend presents the analysis results through structured views and an interactive architecture graph.
 
@@ -104,6 +106,8 @@ Keep credentials on the backend. Never expose GitHub tokens through frontend env
 |---|---|---|
 | GET | `/api/health` | Backend health check |
 | POST | `/api/repositories/analyze/code` | Analyze a GitHub repository |
+
+The code-analysis response includes `source_analysis.files` and `source_analysis.summary` for the language-neutral inventory, `architecture` for detected-language module relationships, and `python_analysis` for Python-specific AST details.
 
 ### Example Request
 

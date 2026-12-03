@@ -192,7 +192,19 @@ def is_dependency_config_file(path: str) -> bool:
         "setup.cfg",
         "pipfile",
         "pipfile.lock",
+        "package.json",
+        "cargo.toml",
+        "go.mod",
+        "pom.xml",
+        "composer.json",
+        "gemfile",
+        "build.gradle",
+        "build.gradle.kts",
+        "pubspec.yaml",
     }:
+        return True
+
+    if filename.endswith((".csproj", ".fsproj", ".vbproj")):
         return True
 
     if filename.endswith(".txt") and (
@@ -636,15 +648,20 @@ def analyze_repository(repo_url: str):
     }
 
 
-def fetch_python_source_files(owner, repo, python_files):
-    """Fetch Python blobs and report skipped files and analysis limits."""
-    MAX_SOURCE_FILES = 50
-    MAX_TOTAL_BYTES = 2_000_000
+def fetch_source_files(
+    owner,
+    repo,
+    source_file_infos,
+    max_source_files=50,
+    max_total_bytes=2_000_000,
+    source_label="source",
+):
+    """Fetch bounded source blobs and report skipped files and limits."""
     source_files = {}
     fetch_errors = []
     total_bytes = 0
-    selected_files = python_files[:MAX_SOURCE_FILES]
-    omitted_files = python_files[MAX_SOURCE_FILES:]
+    selected_files = source_file_infos[:max_source_files]
+    omitted_files = source_file_infos[max_source_files:]
     for file_info in omitted_files:
         fetch_errors.append({
             "path": file_info["path"],
@@ -669,10 +686,10 @@ def fetch_python_source_files(owner, repo, python_files):
             if size > settings.MAX_FILE_SIZE:
                 fetch_errors.append({
                     "path": path,
-                    "error": "Python source file exceeds maximum size.",
+                    "error": f"{source_label} file exceeds maximum size.",
                 })
                 continue
-            if total_bytes + size > MAX_TOTAL_BYTES:
+            if total_bytes + size > max_total_bytes:
                 for skipped_file in selected_files[index:]:
                     fetch_errors.append({
                         "path": skipped_file["path"],
@@ -707,9 +724,9 @@ def fetch_python_source_files(owner, repo, python_files):
                 )
                 if len(content) > settings.MAX_FILE_SIZE:
                     raise ValueError(
-                        "Python source file exceeds maximum size."
+                        f"{source_label} file exceeds maximum size."
                     )
-                if total_bytes + len(content) > MAX_TOTAL_BYTES:
+                if total_bytes + len(content) > max_total_bytes:
                     for skipped_file in selected_files[index:]:
                         fetch_errors.append({
                             "path": skipped_file["path"],
@@ -732,14 +749,24 @@ def fetch_python_source_files(owner, repo, python_files):
                 })
 
     summary = {
-        "files_available": len(python_files),
+        "files_available": len(source_file_infos),
         "files_selected": len(selected_files),
         "files_fetched": len(source_files),
         "files_skipped": len(fetch_errors),
         "files_omitted_by_source_limit": len(omitted_files),
         "bytes_fetched": total_bytes,
-        "max_source_files": MAX_SOURCE_FILES,
-        "max_total_bytes": MAX_TOTAL_BYTES,
+        "max_source_files": max_source_files,
+        "max_total_bytes": max_total_bytes,
         "is_partial": bool(fetch_errors),
     }
     return source_files, fetch_errors, summary
+
+
+def fetch_python_source_files(owner, repo, python_files):
+    """Fetch Python blobs and report skipped files and analysis limits."""
+    return fetch_source_files(
+        owner,
+        repo,
+        python_files,
+        source_label="Python source",
+    )

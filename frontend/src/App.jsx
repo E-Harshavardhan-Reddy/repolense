@@ -7,6 +7,7 @@ const ArchitectureGraph = lazy(() => import('./ArchitectureGraph.jsx'))
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'source', label: 'Source files' },
   { id: 'architecture', label: 'Architecture' },
   { id: 'dependencies', label: 'Dependencies' },
   { id: 'python', label: 'Python files' },
@@ -162,10 +163,10 @@ function WelcomePanel() {
     <section className="intro">
       <h2>What the report contains</h2>
       <ul>
-        <li>Python modules and the imports between them</li>
-        <li>Entry-point candidates, with the evidence for each</li>
-        <li>Declared dependencies, grouped by file and environment</li>
-        <li>Functions, classes, routes and imports for every parsed file</li>
+        <li>Source files and language breakdowns across many ecosystems</li>
+        <li>Declared dependencies from common language manifests</li>
+        <li>Internal module connections and entry-point candidates for detected languages</li>
+        <li>Python functions, classes, routes and imports</li>
         <li>Database libraries and config keys, with values redacted</li>
       </ul>
       <p className="muted-note">Analysis is static. Nothing is stored and no GitHub login is needed.</p>
@@ -179,7 +180,7 @@ function LoadingPanel({ repoName }) {
       <LoaderCircle className="spin" size={16} aria-hidden="true" />
       <div>
         <strong>Analyzing {repoName || 'repository'}…</strong>
-        <p>Reading the repository tree, parsing Python files and resolving imports. Large repositories take longer.</p>
+        <p>Reading source files and manifests, building the module graph, and parsing Python details. Large repositories take longer.</p>
       </div>
     </section>
   )
@@ -251,7 +252,7 @@ function EntryPointList({ entryPoints, compact = false }) {
   if (!entryPoints.length) {
     return (
       <EmptyState title="No entry points detected">
-        Static filename and main-guard heuristics did not identify a likely start file.
+        Static filename and language-aware heuristics did not identify a likely start file.
       </EmptyState>
     )
   }
@@ -264,6 +265,7 @@ function EntryPointList({ entryPoints, compact = false }) {
             <code>{entry.path}</code>
             <span>{entry.evidence?.join(' · ') || 'Candidate entry point'}</span>
           </div>
+          {entry.language && <span className="scope-pill">{entry.language}</span>}
           <span className={`confidence-pill confidence-${entry.confidence || 'medium'}`}>
             {entry.confidence || 'medium'}
           </span>
@@ -279,13 +281,14 @@ function EntryPointList({ entryPoints, compact = false }) {
 function OverviewTab({ analysis, stats }) {
   const architecture = analysis.architecture || {}
   const summary = analysis.file_summary || {}
+  const sourceSummary = analysis.source_analysis?.summary || {}
 
   return (
     <div className="tab-content">
       <dl className="stats">
-        <StatCard label="Python files" value={formatNumber(analysis.files_analyzed)} detail="successfully parsed" />
-        <StatCard label="Internal connections" value={formatNumber(architecture.summary?.internal_import_relationships)} detail="import relationships" />
-        <StatCard label="Functions" value={formatNumber(stats.functions)} detail={`${formatNumber(stats.classes)} classes`} />
+        <StatCard label="Source files" value={formatNumber(sourceSummary.files_discovered)} detail="recognized by extension" />
+        <StatCard label="Languages" value={formatNumber(sourceSummary.languages_detected?.length)} detail="in source inventory" />
+        <StatCard label="Python functions" value={formatNumber(stats.functions)} detail={`${formatNumber(stats.classes)} classes`} />
         <StatCard label="Dependencies" value={formatNumber(stats.dependencies)} detail="across all groups" />
       </dl>
 
@@ -311,7 +314,8 @@ function OverviewTab({ analysis, stats }) {
 
       <div className="summary-strip">
         <div><span>Files in tree</span><strong>{formatNumber(summary.files_discovered)}</strong></div>
-        <div><span>Python discovered</span><strong>{formatNumber(summary.python_files_discovered)}</strong></div>
+        <div><span>Python parsed</span><strong>{formatNumber(analysis.files_analyzed)}</strong></div>
+        <div><span>Source languages</span><strong>{formatNumber(sourceSummary.languages_detected?.length)}</strong></div>
         <div><span>Configurations</span><strong>{formatNumber(summary.important_files_discovered)}</strong></div>
         <div><span>Default branch</span><strong className="branch-value">{analysis.repository?.default_branch || '—'}</strong></div>
       </div>
@@ -319,14 +323,14 @@ function OverviewTab({ analysis, stats }) {
   )
 }
 
-function ArchitectureTab({ architecture, pythonAnalysis }) {
+function ArchitectureTab({ architecture }) {
   const edges = architecture.internal_imports || []
 
   return (
     <div className="tab-content">
       <div className="section-lede">
-        <h2>How modules connect</h2>
-        <p>Only unambiguous imports that resolve to files inside this repository are shown. {formatNumber(edges.length)} relationships found.</p>
+        <h2>How repository modules connect</h2>
+        <p>Language-aware static analysis. Only internal import or path references resolving to repository files are shown. {formatNumber(edges.length)} relationships found.</p>
       </div>
 
       <article className="surface-card">
@@ -340,27 +344,27 @@ function ArchitectureTab({ architecture, pythonAnalysis }) {
       <Suspense fallback={<div className="architecture-flow-loading">Loading interactive graph...</div>}>
         <ArchitectureGraph
           architecture={architecture}
-          pythonAnalysis={pythonAnalysis}
         />
       </Suspense>
 
       <article className="surface-card import-card">
         <SectionHeading
-          title="Import relationships"
+          title="Module relationships"
           action={<span className="count-badge">{edges.length}</span>}
         />
         {edges.length ? (
           <div className="table-scroll">
             <table>
               <thead>
-                <tr><th>Importing file</th><th>Imported file</th><th>Statement</th><th className="num">Line</th></tr>
+                <tr><th>Language</th><th>Source file</th><th>Target file</th><th>Reference</th><th className="num">Line</th></tr>
               </thead>
               <tbody>
                 {edges.map((edge, index) => (
                   <tr key={`${edge.source}-${edge.line}-${index}`}>
+                    <td>{edge.language || 'Python'}</td>
                     <td><PathText path={edge.source} /></td>
                     <td><PathText path={edge.target} /></td>
-                    <td><code>import {edge.import}</code></td>
+                    <td><code>{edge.import}</code></td>
                     <td className="num">{edge.line}</td>
                   </tr>
                 ))}
@@ -368,8 +372,71 @@ function ArchitectureTab({ architecture, pythonAnalysis }) {
             </table>
           </div>
         ) : (
-          <EmptyState title="No internal imports found">
+          <EmptyState title="No internal module references found">
             External packages and ambiguous module matches are intentionally excluded.
+          </EmptyState>
+        )}
+      </article>
+    </div>
+  )
+}
+
+function SourceFilesTab({ sourceAnalysis = {} }) {
+  const [query, setQuery] = useState('')
+  const files = sourceAnalysis.files || []
+  const summary = sourceAnalysis.summary || {}
+  const filteredFiles = files.filter((file) => (
+    `${file.path} ${file.language}`.toLowerCase().includes(query.toLowerCase())
+  ))
+
+  return (
+    <div className="tab-content">
+      <div className="section-lede">
+        <h2>Source file inventory</h2>
+        <p>
+          {formatNumber(summary.files_discovered)} files recognized across{' '}
+          {formatNumber(summary.languages_detected?.length)} languages. This is
+          a language-neutral file inventory, not a syntax or call-graph parser
+          for every language.
+        </p>
+      </div>
+      {summary.is_truncated && (
+        <div className="notice-banner" role="status">
+          Showing the first {formatNumber(summary.files_returned)} files.
+        </div>
+      )}
+      <article className="surface-card dependency-table-card">
+        <div className="table-toolbar">
+          <div className="table-title"><strong>Files</strong><span>{formatNumber(filteredFiles.length)}</span></div>
+          <label className="search-field">
+            <input
+              aria-label="Search source files"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search files or languages"
+              value={query}
+            />
+          </label>
+        </div>
+        {filteredFiles.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Path</th><th>Language</th><th className="num">Size</th></tr>
+              </thead>
+              <tbody>
+                {filteredFiles.map((file) => (
+                  <tr key={file.path}>
+                    <td><PathText path={file.path} /></td>
+                    <td>{file.language}</td>
+                    <td className="num">{formatNumber(file.size_bytes)} bytes</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState title={query ? 'No matching source files' : 'No supported source files found'}>
+            {query ? 'Try another path or language.' : 'No files with recognized source extensions were found.'}
           </EmptyState>
         )}
       </article>
@@ -709,10 +776,10 @@ function Results({ analysis, activeTab, setActiveTab, stats }) {
 
       <div aria-labelledby={`tab-${activeTab}`} className="results-panel" role="tabpanel">
         {activeTab === 'overview' && <OverviewTab analysis={analysis} stats={stats} />}
+        {activeTab === 'source' && <SourceFilesTab sourceAnalysis={analysis.source_analysis || {}} />}
         {activeTab === 'architecture' && (
           <ArchitectureTab
             architecture={analysis.architecture || {}}
-            pythonAnalysis={analysis.python_analysis}
           />
         )}
         {activeTab === 'dependencies' && <DependenciesTab dependencyAnalysis={analysis.dependency_analysis || {}} />}
@@ -833,7 +900,7 @@ function App() {
 
       <main>
         <section className="query">
-          <h1>Analyze a Python repository</h1>
+          <h1>Analyze a code repository</h1>
           <form className={`analyze-form ${inputError ? 'has-error' : ''}`} onSubmit={runAnalysis} noValidate>
             <label htmlFor="repository-url">Public GitHub repository URL</label>
             <div className="input-row">

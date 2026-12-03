@@ -151,6 +151,14 @@ class GitHubServiceTests(unittest.TestCase):
             "constraints.txt",
             "dev-requirements.txt",
             "pyproject.toml",
+            "package.json",
+            "go.mod",
+            "Cargo.toml",
+            "pom.xml",
+            "composer.json",
+            "Gemfile",
+            "build.gradle.kts",
+            "src/Library.csproj",
         ]
         _, _, important_files, _, _ = github_service.filter_repository_files({
             "tree": [

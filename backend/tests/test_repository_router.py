@@ -11,6 +11,84 @@ from app.services.github_service import (
 
 
 class RepositoryRouterTests(unittest.TestCase):
+    def test_code_endpoint_returns_non_python_source_inventory(self):
+        repository_data = {
+            "repository": {"full_name": "owner/frontend"},
+            "file_summary": {"partial_reasons": []},
+            "languages": {"TypeScript": 80, "JavaScript": 20},
+            "python_files": [],
+            "important_files": [],
+            "repository_files": [
+                {"path": "src/index.ts", "size": 240},
+                {"path": "src/helper.ts", "size": 120},
+                {"path": "src/main.js", "size": 80},
+                {"path": "README.md", "size": 80},
+            ],
+        }
+        source_summary = {
+            "is_partial": False,
+            "files_fetched": 0,
+        }
+        architecture_source_summary = {
+            "is_partial": False,
+            "files_fetched": 3,
+        }
+        with (
+            patch.object(
+                repositories,
+                "analyze_repository",
+                return_value=repository_data,
+            ),
+            patch.object(
+                repositories,
+                "parse_github_url",
+                return_value=("owner", "frontend"),
+            ),
+            patch.object(
+                repositories,
+                "fetch_config_files",
+                return_value=({}, []),
+            ),
+            patch.object(
+                repositories,
+                "fetch_python_source_files",
+                return_value=({}, [], source_summary),
+            ),
+            patch.object(
+                repositories,
+                "fetch_source_files",
+                return_value=({
+                    "src/index.ts": "import './helper';\n",
+                    "src/helper.ts": "export const helper = true;\n",
+                    "src/main.js": "console.log('main');\n",
+                }, [], architecture_source_summary),
+            ),
+        ):
+            result = repositories.analyze_repository_code(
+                repositories.RepositoryRequest(
+                    repo_url="https://github.com/owner/frontend"
+                )
+            )
+
+        self.assertEqual(
+            result["source_analysis"]["summary"]["files_by_language"],
+            {"JavaScript": 1, "TypeScript": 2},
+        )
+        self.assertEqual(
+            {item["path"] for item in result["source_analysis"]["files"]},
+            {"src/index.ts", "src/helper.ts", "src/main.js"},
+        )
+        self.assertEqual(result["files_analyzed"], 0)
+        self.assertEqual(result["python_analysis"], {})
+        self.assertEqual(
+            result["architecture"]["internal_imports"][0]["target"],
+            "src/helper.ts",
+        )
+        self.assertEqual(
+            result["architecture"]["entry_points"][0]["path"],
+            "src/index.ts",
+        )
+
     def test_code_endpoint_reports_partial_analysis_metadata(self):
         repository_data = {
             "repository": {"full_name": "owner/repo"},
